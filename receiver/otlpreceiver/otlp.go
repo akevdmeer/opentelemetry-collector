@@ -228,7 +228,7 @@ func (r *otlpReceiver) registerTraceConsumer(tc consumer.Traces) {
 	// FluxNinja: If using wrappers, populate the wrapper with the actual receiver
 	if r.cfg.serverWrappers != nil && r.cfg.serverWrappers.trace != nil {
 		traceReceiver := trace.New(tc, r.obsrepGRPC)
-		r.cfg.serverWrappers.trace.server = traceReceiver
+		r.cfg.serverWrappers.trace.switchable_handler.Set(traceReceiver)
 	}
 	r.nextTraces = tc
 }
@@ -238,7 +238,7 @@ func (r *otlpReceiver) registerMetricsConsumer(mc consumer.Metrics) {
 	// FluxNinja: If using wrappers, populate the wrapper with the actual receiver
 	if r.cfg.serverWrappers != nil && r.cfg.serverWrappers.metric != nil {
 		metricReceiver := metrics.New(mc, r.obsrepGRPC)
-		r.cfg.serverWrappers.metric.server = metricReceiver
+		r.cfg.serverWrappers.metric.switchable_handler.Set(metricReceiver)
 	}
 	r.nextMetrics = mc
 }
@@ -248,7 +248,7 @@ func (r *otlpReceiver) registerLogsConsumer(lc consumer.Logs) {
 	// FluxNinja: If using wrappers, populate the wrapper with the actual receiver
 	if r.cfg.serverWrappers != nil && r.cfg.serverWrappers.log != nil {
 		logReceiver := logs.New(lc, r.obsrepGRPC)
-		r.cfg.serverWrappers.log.server = logReceiver
+		r.cfg.serverWrappers.log.switchable_handler.Set(logReceiver)
 	}
 	r.nextLogs = lc
 }
