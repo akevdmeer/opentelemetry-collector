@@ -156,3 +156,49 @@ func createProfiles(
 // When the receiver is shutdown it should be removed from this map so the same configuration
 // can be recreated successfully.
 var receivers = sharedcomponent.NewMap[*Config, *otlpReceiver]()
+
+// WithServerWrappers configures the OTLP receiver to use existing server wrappers
+// instead of creating its own GRPC server. This is used when embedding the collector
+// in applications that already have a GRPC server running.
+//
+// When server wrappers are provided, the receiver will not create GRPC or HTTP servers.
+// Instead, it will populate the provided wrappers with the actual receiver implementations
+// when consumers are registered.
+func WithServerWrappers(tsw *TraceServerWrapper, msw *MetricServerWrapper, lsw *LogServerWrapper) func(*Config) {
+	return func(cfg *Config) {
+		cfg.serverWrappers = &serverWrappers{
+			trace:  tsw,
+			metric: msw,
+			log:    lsw,
+		}
+		// Disable standard protocols when using wrappers
+		cfg.GRPC = nil
+		cfg.HTTP = nil
+	}
+}
+
+// NewFactoryWithOptions creates an OTLP receiver factory with custom configuration options.
+// This allows for programmatic configuration of the receiver, such as providing server wrappers
+// for embedded use cases.
+//
+// Example:
+//
+//	factory := otlpreceiver.NewFactoryWithOptions(
+//	    otlpreceiver.WithServerWrappers(traceWrapper, metricWrapper, logWrapper),
+//	)
+func NewFactoryWithOptions(opts ...func(*Config)) receiver.Factory {
+	return receiverprofiles.NewFactory(
+		metadata.Type,
+		func() component.Config {
+			cfg := createDefaultConfig().(*Config)
+			for _, opt := range opts {
+				opt(cfg)
+			}
+			return cfg
+		},
+		receiverprofiles.WithTraces(createTraces, metadata.TracesStability),
+		receiverprofiles.WithMetrics(createMetrics, metadata.MetricsStability),
+		receiverprofiles.WithLogs(createLog, metadata.LogsStability),
+		receiverprofiles.WithProfiles(createProfiles, metadata.ProfilesStability),
+	)
+}
