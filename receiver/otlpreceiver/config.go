@@ -58,10 +58,22 @@ type Protocols struct {
 	_ struct{}
 }
 
+// serverWrappers holds optional server wrappers for embedding scenarios.
+// When provided, the receiver will populate these wrappers instead of creating its own servers.
+type serverWrappers struct {
+	trace  *TraceServerWrapper
+	metric *MetricServerWrapper
+	log    *LogServerWrapper
+}
+
 // Config defines configuration for OTLP receiver.
 type Config struct {
 	// Protocols is the configuration for the supported protocols, currently gRPC and HTTP (Proto and JSON).
 	Protocols `mapstructure:"protocols"`
+
+	// serverWrappers for embedding scenarios (not exposed to config)
+	wrappers *serverWrappers
+
 	// prevent unkeyed literal initialization
 	_ struct{}
 }
@@ -70,6 +82,10 @@ var _ component.Config = (*Config)(nil)
 
 // Validate checks the receiver configuration is valid
 func (cfg *Config) Validate() error {
+	// If wrappers are provided, allow empty protocol configuration
+	if cfg.wrappers != nil {
+		return nil
+	}
 	if !cfg.GRPC.HasValue() && !cfg.HTTP.HasValue() {
 		return errors.New("must specify at least one protocol when using the OTLP receiver")
 	}

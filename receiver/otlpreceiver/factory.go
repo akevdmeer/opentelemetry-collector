@@ -26,11 +26,50 @@ const (
 	defaultProfilesURLPath = "/v1development/profiles"
 )
 
+// factoryOption is a function that configures the receiver factory.
+type factoryOption func(*factoryOptions)
+
+// factoryOptions holds configuration for the factory.
+type factoryOptions struct {
+	wrappers *serverWrappers
+}
+
+// WithServerWrappers returns a factoryOption that configures server wrappers for embedding scenarios.
+// This allows the OTLP receiver to reuse existing GRPC servers instead of creating its own.
+func WithServerWrappers(trace *TraceServerWrapper, metric *MetricServerWrapper, log *LogServerWrapper) factoryOption {
+	return func(opts *factoryOptions) {
+		opts.wrappers = &serverWrappers{
+			trace:  trace,
+			metric: metric,
+			log:    log,
+		}
+	}
+}
+
 // NewFactory creates a new OTLP receiver factory.
 func NewFactory() receiver.Factory {
+	return NewFactoryWithOptions()
+}
+
+// NewFactoryWithOptions creates a new OTLP receiver factory with the given options.
+// This is useful for embedding scenarios where you want to provide custom server wrappers.
+func NewFactoryWithOptions(opts ...factoryOption) receiver.Factory {
+	options := &factoryOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	createConfig := func() component.Config {
+		cfg := createDefaultConfig()
+		if options.wrappers != nil {
+			cfg.(*Config).wrappers = options.wrappers
+		}
+		return cfg
+	}
+
 	return xreceiver.NewFactory(
 		metadata.Type,
-		createDefaultConfig,
+		createConfig,
 		xreceiver.WithTraces(createTraces, metadata.TracesStability),
 		xreceiver.WithMetrics(createMetrics, metadata.MetricsStability),
 		xreceiver.WithLogs(createLog, metadata.LogsStability),

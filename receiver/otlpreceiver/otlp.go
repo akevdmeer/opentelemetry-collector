@@ -86,6 +86,12 @@ func newOtlpReceiver(cfg *Config, set *receiver.Settings) (*otlpReceiver, error)
 }
 
 func (r *otlpReceiver) startGRPCServer(ctx context.Context, host component.Host) error {
+	// If wrappers are provided, skip server creation (embedding scenario)
+	if r.cfg.wrappers != nil {
+		r.settings.Logger.Info("Using provided server wrappers, skipping GRPC server creation")
+		return nil
+	}
+
 	// If GRPC is not enabled, nothing to start.
 	if !r.cfg.GRPC.HasValue() {
 		return nil
@@ -131,6 +137,12 @@ func (r *otlpReceiver) startGRPCServer(ctx context.Context, host component.Host)
 }
 
 func (r *otlpReceiver) startHTTPServer(ctx context.Context, host component.Host) error {
+	// If wrappers are provided, skip server creation (embedding scenario)
+	if r.cfg.wrappers != nil {
+		r.settings.Logger.Info("Using provided server wrappers, skipping HTTP server creation")
+		return nil
+	}
+
 	// If HTTP is not enabled, nothing to start.
 	if !r.cfg.HTTP.HasValue() {
 		return nil
@@ -208,6 +220,20 @@ func (r *otlpReceiver) Start(ctx context.Context, host component.Host) error {
 func (r *otlpReceiver) Shutdown(ctx context.Context) error {
 	var err error
 
+	// If wrappers are provided, shutdown the wrapper handlers
+	if r.cfg.wrappers != nil {
+		if r.cfg.wrappers.trace != nil {
+			r.cfg.wrappers.trace.switchable_handler.Shutdown()
+		}
+		if r.cfg.wrappers.metric != nil {
+			r.cfg.wrappers.metric.switchable_handler.Shutdown()
+		}
+		if r.cfg.wrappers.log != nil {
+			r.cfg.wrappers.log.switchable_handler.Shutdown()
+		}
+	}
+
+
 	if r.serverHTTP != nil {
 		err = r.serverHTTP.Shutdown(ctx)
 	}
@@ -222,14 +248,26 @@ func (r *otlpReceiver) Shutdown(ctx context.Context) error {
 
 func (r *otlpReceiver) registerTraceConsumer(tc consumer.Traces) {
 	r.nextTraces = tc
+	// If wrappers are provided, populate the trace wrapper
+	if r.cfg.wrappers != nil && r.cfg.wrappers.trace != nil {
+		r.cfg.wrappers.trace.switchable_handler.Set(trace.New(tc, r.obsrepGRPC))
+	}
 }
 
 func (r *otlpReceiver) registerMetricsConsumer(mc consumer.Metrics) {
 	r.nextMetrics = mc
+	// If wrappers are provided, populate the metric wrapper
+	if r.cfg.wrappers != nil && r.cfg.wrappers.metric != nil {
+		r.cfg.wrappers.metric.switchable_handler.Set(metrics.New(mc, r.obsrepGRPC))
+	}
 }
 
 func (r *otlpReceiver) registerLogsConsumer(lc consumer.Logs) {
 	r.nextLogs = lc
+	// If wrappers are provided, populate the log wrapper
+	if r.cfg.wrappers != nil && r.cfg.wrappers.log != nil {
+		r.cfg.wrappers.log.switchable_handler.Set(logs.New(lc, r.obsrepHTTP))
+	}
 }
 
 func (r *otlpReceiver) registerProfilesConsumer(tc xconsumer.Profiles) {
